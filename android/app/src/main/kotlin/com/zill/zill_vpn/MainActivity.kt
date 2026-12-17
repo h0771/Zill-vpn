@@ -33,6 +33,16 @@ class MainActivity : FlutterActivity() {
                     val uid = Process.myUid()
                     result.success(listOf(TrafficStats.getUidRxBytes(uid), TrafficStats.getUidTxBytes(uid)))
                 }
+                "openUrl" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    // روابط https بس (صفحة التنزيل أو GitHub)
+                    if (!url.startsWith("https://")) { result.success(false) } else try {
+                        startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
                 "vpnSettings" -> {
                     try {
                         startActivity(Intent("android.settings.VPN_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

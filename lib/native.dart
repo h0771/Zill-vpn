@@ -19,6 +19,14 @@ class Native {
   }
 
   /// يفتح إعدادات VPN بالنظام (لتفعيل «VPN دائم» و«حظر الاتصال بدون VPN»).
+  static Future<bool> openUrl(String url) async {
+    try {
+      return await _ch.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   static Future<bool> openVpnSettings() async {
     try {
       return await _ch.invokeMethod<bool>('vpnSettings') ?? false;

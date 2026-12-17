@@ -3,7 +3,11 @@ name: apk
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -43,6 +47,9 @@ jobs:
             printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=zill\nstoreFile=%s\n" \
               "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" "$RUNNER_TEMP/zill-release.jks" > android/key.properties
             echo "release signing enabled"
+          elif [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            echo "::error::الإصدار لازم يكون موقّع: ضيف KEYSTORE_BASE64 وKEYSTORE_PASSWORD بالـSecrets"
+            exit 1
           else
             echo "no keystore secret: debug signing"
           fi
@@ -53,3 +60,22 @@ jobs:
         with:
           name: zill-vpn-apk
           path: build/app/outputs/flutter-apk/*-release.apk
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF#refs/tags/}"
+          VER="${TAG#v}"
+          PUB=$(grep -E '^version:' pubspec.yaml | sed -E 's/version: *([0-9.]+).*/\1/')
+          APP=$(grep -E "kAppVersion = '" lib/update_check.dart | sed -E "s/.*'([0-9.]+)'.*/\1/")
+          [ "$VER" = "$PUB" ] && [ "$VER" = "$APP" ] || { echo "::error::الوسم $VER مو نفس pubspec ($PUB) أو kAppVersion ($APP)"; exit 1; }
+          cd build/app/outputs/flutter-apk
+          cp app-arm64-v8a-release.apk zill-vpn-arm64.apk
+          cp app-armeabi-v7a-release.apk zill-vpn-arm.apk
+          sha256sum zill-vpn-arm64.apk zill-vpn-arm.apk > SHA256SUMS.txt
+          NOTES="$GITHUB_WORKSPACE/docs/release-notes/$VER.md"
+          [ -f "$NOTES" ] || { echo "نسخة جديدة من ظِل VPN." > "$RUNNER_TEMP/notes.md"; NOTES="$RUNNER_TEMP/notes.md"; }
+          gh release create "$TAG" -R "${{ github.repository }}" --title "ظِل VPN $VER" --notes-file "$NOTES" \
+            zill-vpn-arm64.apk zill-vpn-arm.apk SHA256SUMS.txt

@@ -8,6 +8,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'ads.dart';
 import 'config_screen.dart';
 import 'disclosure.dart';
+import 'update_check.dart';
 import 'ring.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
@@ -74,6 +75,10 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (vpn.isConnected && mounted) setState(() {});
+    });
+    // فحص التحديث بعد ما تفتح الواجهة بشوية
+    Future.delayed(const Duration(seconds: 4), () {
+      if (mounted) checkForUpdate(context);
     });
   }
 
