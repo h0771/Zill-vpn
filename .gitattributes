@@ -1,2 +1,3 @@
 servers.json -text
 servers.json.sig -text
+*.sh text eol=lf

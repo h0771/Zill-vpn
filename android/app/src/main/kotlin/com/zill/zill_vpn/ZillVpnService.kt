@@ -185,7 +185,7 @@ class ZillVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 if (gen != generation) return@execute
                 // النفق انفتح؛ هسه نتأكد إن الإنترنت يعبر فعلاً قبل ما نگول «متصل»
                 setState("verifying")
-                if (!internetWorks()) {
+                if (!internetWorks(config)) {
                     if (gen == generation) main.post { stopVpn("الخادم ما يرد. جرّب خادم ثاني أو تأكد من الرابط.") }
                     return@execute
                 }
@@ -200,24 +200,29 @@ class ZillVpnService : VpnService(), PlatformInterface, CommandServerHandler {
         }
     }
 
-    /** طلب صغير (204) عبر النفق نفسه. التطبيق مو مستثنى من الـVPN، فطلبه يعبر من النفق. */
-    private fun internetWorks(): Boolean {
+    /** طلب صغير (204) عبر البروكسي المحلي بالنواة (probe-in)، يعني نفس طريق المستخدم بالضبط. */
+    private fun internetWorks(config: String): Boolean {
+        val port = Regex("\"probe-in\"[^}]*\"listen_port\"\\s*:\\s*(\\d+)").find(config)
+            ?.groupValues?.get(1)?.toIntOrNull() ?: return true // إعداد قديم بلا probe: لا نمنع الاتصال
+        val proxy = java.net.Proxy(java.net.Proxy.Type.HTTP, java.net.InetSocketAddress("127.0.0.1", port))
         val probes = listOf(
-            "http://cp.cloudflare.com/generate_204",
-            "http://connectivitycheck.gstatic.com/generate_204",
+            "https://cp.cloudflare.com/generate_204",
+            "https://www.google.com/generate_204",
         )
         repeat(3) { attempt ->
             for (u in probes) {
                 try {
-                    val c = URL(u).openConnection() as HttpURLConnection
-                    c.connectTimeout = 5000
-                    c.readTimeout = 5000
+                    val c = URL(u).openConnection(proxy) as HttpURLConnection
+                    c.connectTimeout = 6000
+                    c.readTimeout = 6000
                     c.instanceFollowRedirects = false
                     c.useCaches = false
                     val code = c.responseCode
                     c.disconnect()
                     if (code == 204 || code == 200) return true
-                } catch (_: Exception) {}
+                } catch (e: Exception) {
+                    Log.w(TAG, "probe $u: ${e.message}")
+                }
             }
             if (attempt < 2) Thread.sleep(700)
         }

@@ -159,4 +159,42 @@ Endpoint = [2001:db8::1]:51821
     expect(list[0].name, 'Germany');
     expect(list[1].name, 'Second');
   });
+
+  test('urltest group: all servers, auto-select + failover', () async {
+    final links = [
+      'vless://u@1.2.3.4:443?security=reality&pbk=k&sid=ab&flow=xtls-rprx-vision&fp=chrome&sni=www.microsoft.com',
+      'hysteria2://pw@1.2.3.4:443?sni=www.microsoft.com&obfs=salamander&obfs-password=op&insecure=1',
+      'trojan://p@5.5.5.5:443',
+    ].map(ProxyLink.parse).toList();
+    final c = jsonDecode(await ProxyLink.buildGroupConfig(links)) as Map<String, dynamic>;
+    final outs = (c['outbounds'] as List).cast<Map>();
+    final group = outs.firstWhere((o) => o['tag'] == 'proxy');
+    expect(group['type'], 'urltest');
+    expect(group['outbounds'], ['proxy-1', 'proxy-2', 'proxy-3']);
+    expect(group['url'], ProxyLink.probeUrl);
+    expect(outs.where((o) => (o['tag'] as String).startsWith('proxy-')).length, 3);
+    expect(c['route']['final'], 'proxy');
+    expect(c['dns']['servers'][0]['detour'], 'proxy');
+  });
+
+  test('group skips servers that fail to resolve', () async {
+    final links = [
+      ProxyLink.parse('trojan://p@does-not-exist.invalid:443'),
+      ProxyLink.parse('trojan://p@5.5.5.5:443'),
+    ];
+    final c = jsonDecode(await ProxyLink.buildGroupConfig(links)) as Map<String, dynamic>;
+    final group = (c['outbounds'] as List).firstWhere((o) => o['tag'] == 'proxy');
+    expect(group['outbounds'], ['proxy-2']);
+  });
+
+  test('IPv6 cannot leak: v4-only DNS and v6 rejected inside tunnel', () async {
+    final c = await cfg('trojan://p@1.1.1.2:443');
+    expect(c['dns']['strategy'], 'ipv4_only');
+    final rules = (c['route']['rules'] as List).cast<Map>();
+    final v6 = rules.indexWhere((r) => r['ip_version'] == 6);
+    expect(rules[v6]['action'], 'reject');
+    // قبل أي قاعدة direct للمواقع
+    expect(v6 < rules.indexWhere((r) => r['domain_suffix'] != null), true);
+    expect((c['inbounds'][0]['address'] as List).any((a) => a.toString().contains(':')), true);
+  });
 }

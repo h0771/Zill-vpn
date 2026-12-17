@@ -45,6 +45,8 @@ class VpnController extends ChangeNotifier {
   VpnStage stage = VpnStage.disconnected;
   List<Server> servers = [];
   int selected = 0;
+  /// وضع «أسرع خادم تلقائياً»: كل الخوادم بمجموعة urltest، والنواة تختار وتبدّل.
+  bool groupMode = false;
   String? error;
   DateTime? connectedAt;
 
@@ -275,6 +277,12 @@ class VpnController extends ChangeNotifier {
       notifyListeners();
       if (wasOn) await disconnect();
     }
+    final wasGroup = groupMode;
+    groupMode = servers.length > 1;
+    if (isConnected && groupMode && !wasGroup) {
+      await disconnect();
+      await Future.delayed(const Duration(milliseconds: 600));
+    }
     if (!isConnected) await connect();
   }
 
@@ -363,6 +371,7 @@ class VpnController extends ChangeNotifier {
 
   /// يختار خادم؛ إذا متصل يعيد الاتصال عليه.
   Future<void> select(int index) async {
+    groupMode = false;
     if (index == selected) return;
     final wasOn = isConnected;
     selected = index;
@@ -401,8 +410,22 @@ class VpnController extends ChangeNotifier {
     stage = VpnStage.connecting;
     notifyListeners();
     try {
-      final cfg = await ProxyLink.parse(s.config).buildConfig(iraqAll: iraqAll);
-      final ok = await Native.vpnStart(cfg, s.name);
+      final String cfg;
+      final String label;
+      if (groupMode && servers.length > 1) {
+        // الأسرع بالـping أول المجموعة؛ الخوادم الخربانة تنشال
+        final order = [selected, ...List.generate(servers.length, (i) => i).where((i) => i != selected)];
+        final links = <ProxyLink>[];
+        for (final i in order) {
+          if (validate(servers[i].config) == null) links.add(ProxyLink.parse(servers[i].config));
+        }
+        cfg = await ProxyLink.buildGroupConfig(links, iraqAll: iraqAll);
+        label = 'تلقائي · ${links.length} خوادم';
+      } else {
+        cfg = await ProxyLink.parse(s.config).buildConfig(iraqAll: iraqAll);
+        label = s.name;
+      }
+      final ok = await Native.vpnStart(cfg, label);
       if (!ok) {
         _userStopped = true;
         error = 'رفضت إذن الـVPN. اسمح للتطبيق حتى يتصل.';

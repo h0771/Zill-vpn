@@ -396,22 +396,66 @@ class ProxyLink {
   // ------------------------------------------------------------------ الإعداد
 
   /// يبني إعداد sing-box كامل. يحلّ اسم الخادم لـIP قبل التشغيل حتى ما نحتاج DNS محلي.
-  /// [iraqAll]: كل المواقع والعناوين العراقية مباشرة (مو بس الحكومة والبنوك).
-  /// اسم الخادم ينحل من جديد عند كل اتصال (ما ينثبت للأبد).
-  Future<String> buildConfig({bool iraqAll = false}) async {
-    final proxy = Map<String, dynamic>.from(_json)..['tag'] = 'proxy';
+  /// الـoutbound (أو الـendpoint لـWireGuard) مالته بعد حل اسم الخادم لـIP.
+  Future<Map<String, dynamic>> _resolved(String tag) async {
+    final o = Map<String, dynamic>.from(_json)..['tag'] = tag;
     if (isEndpoint) {
       final peers = <Map<String, dynamic>>[];
-      for (final p in (proxy['peers'] as List)) {
+      for (final p in (o['peers'] as List)) {
         final m = Map<String, dynamic>.from(p as Map);
         m['address'] = await _resolve(m.remove('_host') as String);
         peers.add(m);
       }
-      proxy['peers'] = peers;
+      o['peers'] = peers;
     } else {
-      proxy['server'] = await _resolve(host);
-      proxy['server_port'] = port;
+      o['server'] = await _resolve(host);
+      o['server_port'] = port;
     }
+    return o;
+  }
+
+  /// إعداد لخادم واحد.
+  Future<String> buildConfig({bool iraqAll = false}) =>
+      buildGroupConfig([this], iraqAll: iraqAll);
+
+  /// منفذ البروكسي المحلي اللي يستعمله فحص الإنترنت (127.0.0.1 بس).
+  static const probePort = 20877;
+
+  /// رابط اختبار الجودة عبر النفق (urltest).
+  static const probeUrl = 'https://cp.cloudflare.com/generate_204';
+
+  /// إعداد كامل. خادم واحد: outbound اسمه proxy.
+  /// أكثر من خادم: مجموعة urltest اسمها proxy، النواة تقيس كل خادم عبر النفق
+  /// نفسه وتختار الأسرع، وتبدّل تلقائياً إذا وقع.
+  /// [iraqAll]: كل المواقع والعناوين العراقية مباشرة (مو بس الحكومة والبنوك).
+  /// أسماء الخوادم تنحل من جديد عند كل اتصال؛ الخادم اللي ما ينحل ينشال من المجموعة.
+  static Future<String> buildGroupConfig(List<ProxyLink> links,
+      {bool iraqAll = false}) async {
+    if (links.isEmpty) throw const FormatException('ماكو خوادم.');
+    final members = <Map<String, dynamic>>[];
+    FormatException? lastErr;
+    for (var i = 0; i < links.length; i++) {
+      try {
+        members.add(await links[i]._resolved(links.length == 1 ? 'proxy' : 'proxy-${i + 1}'));
+      } on FormatException catch (e) {
+        lastErr = e;
+      }
+    }
+    if (members.isEmpty) throw lastErr!;
+    bool isEp(Map<String, dynamic> m) => m['type'] == 'wireguard';
+    final group = links.length == 1
+        ? null
+        : <String, dynamic>{
+            'type': 'urltest',
+            'tag': 'proxy',
+            'outbounds': members.map((m) => m['tag']).toList(),
+            'url': probeUrl,
+            'interval': '3m',
+            'tolerance': 50,
+            'idle_timeout': '30m',
+            'interrupt_exist_connections': true,
+          };
+    final endpoints = members.where(isEp).toList();
     final cfg = <String, dynamic>{
       'log': {'level': 'warn'},
       'dns': {
@@ -419,7 +463,8 @@ class ProxyLink {
           {'type': 'tls', 'tag': 'remote', 'server': '1.1.1.1', 'detour': 'proxy'},
         ],
         'final': 'remote',
-        'strategy': 'prefer_ipv4',
+        // IPv4 بس: أغلب الخوادم ما بيها IPv6، وهيچ ما يطلع طلب IPv6 برّه النفق
+        'strategy': 'ipv4_only',
       },
       'inbounds': [
         {
@@ -430,18 +475,24 @@ class ProxyLink {
           'auto_route': true,
           'strict_route': true,
           'stack': 'mixed',
-        }
+        },
+        // بروكسي محلي للتطبيق بس: فحص «الإنترنت يشتغل؟» يمر من نفس طريق المستخدم
+        {'type': 'mixed', 'tag': 'probe-in', 'listen': '127.0.0.1', 'listen_port': probePort},
       ],
-      if (isEndpoint) 'endpoints': [proxy],
+      if (endpoints.isNotEmpty) 'endpoints': endpoints,
       'outbounds': [
-        if (!isEndpoint) proxy,
+        ...members.where((m) => !isEp(m)),
+        if (group != null) group,
         {'type': 'direct', 'tag': 'direct'},
       ],
       'route': {
         'rules': [
           {'action': 'sniff'},
+          {'inbound': ['probe-in'], 'outbound': 'proxy'},
           {'protocol': 'dns', 'action': 'hijack-dns'},
           {'ip_is_private': true, 'outbound': 'direct'},
+          // IPv6 يدخل النفق (TUN بيه عنوان v6) بس ينرفض فوراً: ماكو تسرب، والتطبيقات ترجع لـIPv4 بسرعة
+          {'ip_version': 6, 'action': 'reject'},
           {'domain_suffix': iraqDirectDomains, 'outbound': 'direct'},
           if (iraqAll) {'domain_suffix': ['iq'], 'outbound': 'direct'},
           if (iraqAll) {'rule_set': ['geoip-iq'], 'outbound': 'direct'},
