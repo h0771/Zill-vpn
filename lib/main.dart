@@ -1,10 +1,9 @@
-﻿import 'dart:async';
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
-import 'package:wireguard_flutter/wireguard_flutter.dart';
 
 import 'ads.dart';
 import 'config_screen.dart';
@@ -233,7 +232,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   const Padding(
                     padding: EdgeInsets.fromLTRB(20, 14, 20, 10),
                     child: Text(
-                      'بياناتك مشفّرة بالكامل عبر WireGuard',
+                      'بياناتك مشفّرة بالكامل عبر نواة sing-box',
                       style: TextStyle(color: Zc.sub, fontSize: 11),
                     ),
                   ),
@@ -477,7 +476,7 @@ class _ServerCard extends StatelessWidget {
                             server == null
                                 ? 'اضغط حتى تضيف خادم'
                                 : ping == null
-                                    ? 'WireGuard · جاهز'
+                                    ? '${VpnController.protocolOf(server!.config)} · جاهز'
                                     : '${ping! < 90 ? 'سريع' : 'متوسط'} · ${ping}ms',
                             style:
                                 const TextStyle(fontSize: 12, color: Zc.sub),
@@ -635,7 +634,7 @@ class ServerSheet extends StatelessWidget {
                               child: Icon(Icons.add_rounded, color: Zc.gold),
                             ),
                             SizedBox(width: 13),
-                            Text('إضافة خادم WireGuard',
+                            Text('إضافة خادم',
                                 style: TextStyle(
                                     fontSize: 14, color: Zc.gold)),
                           ],
@@ -700,7 +699,9 @@ class _ServerRow extends StatelessWidget {
                         style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w600)),
                     Text(
-                      ping == null ? 'WireGuard' : '${ping}ms · WireGuard',
+                      ping == null
+                          ? VpnController.protocolOf(server.config)
+                          : '${ping}ms · ${VpnController.protocolOf(server.config)}',
                       textDirection: TextDirection.ltr,
                       style: const TextStyle(fontSize: 11, color: Zc.sub),
                     ),

@@ -21,6 +21,14 @@ jobs:
           channel: stable
           cache: true
 
+      - name: Download libbox.aar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p android/app/libs
+          TAG=$(gh release list -R "${{ github.repository }}" --limit 20 --json tagName -q '[.[] | select(.tagName | startswith("libbox-"))][0].tagName')
+          gh release download "$TAG" -R "${{ github.repository }}" -p libbox.aar -D android/app/libs
+
       - run: flutter pub get
       - run: dart run flutter_launcher_icons
 
@@ -39,7 +47,7 @@ jobs:
             echo "no keystore secret: debug signing"
           fi
 
-      - run: flutter build apk --release --split-per-abi
+      - run: flutter build apk --release --split-per-abi --target-platform android-arm64,android-arm
 
       - uses: actions/upload-artifact@v4
         with:

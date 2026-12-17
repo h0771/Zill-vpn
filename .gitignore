@@ -52,3 +52,6 @@ app.*.map.json
 *.jks
 *.keystore
 android/local.properties
+
+# libbox.aar كبير (>100MB): ينزل من Release
+android/app/libs/*.aar

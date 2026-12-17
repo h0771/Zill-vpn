@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
 import 'theme.dart';
+import 'singbox.dart';
 import 'vpn_controller.dart';
 
-/// إضافة أو تعديل خادم WireGuard (ملف .conf من مزوّد الخادم).
+/// إضافة أو تعديل خادم: رابط vless/vmess/trojan/ss/hysteria2/tuic أو ملف WireGuard.
 class ConfigScreen extends StatefulWidget {
   final VpnController vpn;
   final int? index; // null = خادم جديد
@@ -28,7 +29,9 @@ class _ConfigScreenState extends State<ConfigScreen> {
       return;
     }
     final s = Server(
-      name: _name.text.trim().isEmpty ? 'خادمي' : _name.text.trim(),
+      name: _name.text.trim().isNotEmpty
+          ? _name.text.trim()
+          : (_remark(_conf.text) ?? 'خادمي'),
       flag: _flag.text.trim().isEmpty ? '🌐' : _flag.text.trim(),
       config: _conf.text.trim(),
     );
@@ -117,10 +120,11 @@ class _ConfigScreenState extends State<ConfigScreen> {
             textDirection: TextDirection.ltr,
             style: const TextStyle(fontFamily: 'monospace', fontSize: 13),
             decoration: _dec(
-              'إعدادات WireGuard (.conf)',
-              hint: '[Interface]\nPrivateKey = ...\nAddress = 10.0.0.2/32\n'
-                  'DNS = 1.1.1.1\n\n[Peer]\nPublicKey = ...\n'
-                  'AllowedIPs = 0.0.0.0/0\nEndpoint = 1.2.3.4:51820',
+              'رابط الخادم أو ملف WireGuard',
+              hint: 'vless://uuid@host:443?security=reality&pbk=...#اسم\n'
+                  'hysteria2://pass@host:443?sni=...\n'
+                  'trojan:// · vmess:// · ss:// · tuic://\n\n'
+                  'أو الصق ملف WireGuard كامل ([Interface] ... [Peer])',
               error: _err,
             ),
           ),
@@ -148,11 +152,20 @@ class _ConfigScreenState extends State<ConfigScreen> {
           ),
           const SizedBox(height: 14),
           const Text(
-            'تگدر تاخذ ملف الإعدادات من خادم WireGuard مالتك أو من أي مزوّد يدعم WireGuard.',
+            'يدعم VLESS (Reality) و VMess و Trojan و Shadowsocks و Hysteria2 و TUIC و WireGuard. خذ الرابط من لوحة خادمك (3x-ui، Marzban…) أو من مزوّدك.',
             style: TextStyle(color: Zc.sub, fontSize: 12),
           ),
         ],
       ),
     );
+  }
+}
+
+String? _remark(String conf) {
+  try {
+    final r = ProxyLink.parse(conf).remark;
+    return (r == null || r.trim().isEmpty) ? null : r.trim();
+  } catch (_) {
+    return null;
   }
 }

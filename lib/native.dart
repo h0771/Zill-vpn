@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 class Native {
   static const _ch = MethodChannel('zill/native');
 
-  /// [rx, tx] بايتات التطبيق الكلية (نفق WireGuard يشتغل داخل التطبيق).
+  /// [rx, tx] بايتات التطبيق الكلية (نفق sing-box يشتغل داخل التطبيق).
   static Future<List<int>?> traffic() async {
     try {
       final r = await _ch.invokeMethod<List<dynamic>>('traffic');
@@ -27,34 +27,40 @@ class Native {
     }
   }
 
-  /// إشعار ثابت «متصل» بيه عداد وزر قطع.
-  static Future<void> notifyConnected(String server, DateTime since) async {
+  /// يشغّل sing-box بالإعداد المعطى. يطلب إذن الـVPN إذا ما موجود؛ false = رفض.
+  static Future<bool> vpnStart(String config, String server) async {
+    return await _ch.invokeMethod<bool>('vpnStart', {'config': config, 'server': server}) ?? false;
+  }
+
+  static Future<void> vpnStop() async {
     try {
-      await _ch.invokeMethod('notifyConnected',
-          {'server': server, 'since': since.millisecondsSinceEpoch});
+      await _ch.invokeMethod('vpnStop');
     } catch (_) {}
   }
 
-  static Future<void> notifyCancel() async {
+  /// الحالة الحالية: {state, error, since}.
+  static Future<Map<String, dynamic>> vpnState() async {
     try {
-      await _ch.invokeMethod('notifyCancel');
-    } catch (_) {}
+      final r = await _ch.invokeMethod<Map<dynamic, dynamic>>('vpnState');
+      return Map<String, dynamic>.from(r ?? const {});
+    } catch (_) {
+      return const {};
+    }
   }
 
-  /// يستلم زر «قطع الاتصال» من الإشعار.
-  static Future<void> listen({required Future<void> Function() onDisconnect}) async {
+  /// يستلم تغيّر الحالة من الخدمة: stopped | connecting | connected | stopping.
+  static void listen(void Function(String state, String? error) onState) {
     _ch.setMethodCallHandler((call) async {
-      if (call.method == 'disconnect') await onDisconnect();
+      if (call.method == 'vpnState') {
+        final m = Map<String, dynamic>.from(call.arguments as Map);
+        onState('${m['state']}', m['error'] as String?);
+      }
       return null;
     });
-    try {
-      final p = await _ch.invokeMethod<String>('pendingAction');
-      if (p == 'disconnect') await onDisconnect();
-    } catch (_) {}
   }
 
   /// يقيس زمن الاستجابة بالملي ثانية؛ null إذا ما وصل.
-  static Future<int?> ping(String host) async {
+  static Future<int?> ping(String host, [int port = 443]) async {
     // 1) ping النظام
     try {
       final r = await Process.run('ping', ['-c', '1', '-W', '2', host])
@@ -65,7 +71,7 @@ class Native {
     // 2) بديل: زمن فتح اتصال TCP (حتى الرفض يرجع بعد رحلة كاملة)
     final sw = Stopwatch()..start();
     try {
-      final s = await Socket.connect(host, 443,
+      final s = await Socket.connect(host, port,
           timeout: const Duration(seconds: 2));
       s.destroy();
       return sw.elapsedMilliseconds;

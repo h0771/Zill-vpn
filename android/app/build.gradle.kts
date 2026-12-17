@@ -67,3 +67,8 @@ kotlin {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    // نواة sing-box (GPLv3): تنبني بـworkflow libbox وتنحط بـandroid/app/libs/
+    implementation(files("libs/libbox.aar"))
+}
