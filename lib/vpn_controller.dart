@@ -39,6 +39,8 @@ class VpnController extends ChangeNotifier {
 
   static const _kAutoConnect = 'auto_connect';
   static const _kAutoReconnect = 'auto_reconnect';
+  static const _kIraqAll = 'iraq_all';
+  static const _kDisclosure = 'disclosure_v1';
 
   VpnStage stage = VpnStage.disconnected;
   List<Server> servers = [];
@@ -53,6 +55,10 @@ class VpnController extends ChangeNotifier {
   // ---- إعدادات ----
   bool autoConnect = false;
   bool autoReconnect = true;
+  /// كل مواقع العراق مباشرة (الافتراضي: بس الحكومة والبنوك).
+  bool iraqAll = false;
+  /// وافق المستخدم على إفصاح الـVPN والخصوصية.
+  bool disclosureAccepted = false;
   bool _userStopped = false;
   int _retries = 0;
 
@@ -91,6 +97,8 @@ class VpnController extends ChangeNotifier {
     selected = i >= 0 ? i : (prefs.getInt(_kSelected) ?? 0);
     autoConnect = prefs.getBool(_kAutoConnect) ?? false;
     autoReconnect = prefs.getBool(_kAutoReconnect) ?? true;
+    iraqAll = prefs.getBool(_kIraqAll) ?? false;
+    disclosureAccepted = prefs.getBool(_kDisclosure) ?? false;
     Native.listen(_onNative);
     final st = await Native.vpnState();
     final since = (st['since'] as num?)?.toInt() ?? 0;
@@ -112,7 +120,7 @@ class VpnController extends ChangeNotifier {
         notifyListeners();
       }
     }
-    if (autoConnect && hasServer && !isConnected && !isBusy) {
+    if (autoConnect && disclosureAccepted && hasServer && !isConnected && !isBusy) {
       unawaited(connect());
     }
   }
@@ -166,18 +174,20 @@ class VpnController extends ChangeNotifier {
         _startStats();
         break;
       case 'connecting':
+      case 'verifying':
         stage = VpnStage.connecting;
         break;
       case 'stopping':
         stage = VpnStage.disconnecting;
         break;
       default:
-        final was = stage;
+        // كان متصل فعلاً؟ (فشل أول اتصال ما نعيده، حتى ما ينتظر المستخدم دقيقتين ويا خادم ميت)
+        final wasUp = connectedAt != null;
         stage = VpnStage.disconnected;
         connectedAt = null;
         _stopStats();
-        if (err != null && err.isNotEmpty) error = 'انقطع الاتصال: $err';
-        if (was != VpnStage.disconnected) _maybeReconnect();
+        if (err != null && err.isNotEmpty) error = wasUp ? 'انقطع الاتصال: $err' : err;
+        if (wasUp || _retries > 0) _maybeReconnect();
     }
     notifyListeners();
   }
@@ -283,6 +293,23 @@ class VpnController extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> setIraqAll(bool v) async {
+    iraqAll = v;
+    (await SharedPreferences.getInstance()).setBool(_kIraqAll, v);
+    notifyListeners();
+    if (isConnected) {
+      await disconnect();
+      await Future.delayed(const Duration(milliseconds: 600));
+      await connect();
+    }
+  }
+
+  Future<void> acceptDisclosure() async {
+    disclosureAccepted = true;
+    (await SharedPreferences.getInstance()).setBool(_kDisclosure, true);
+    notifyListeners();
+  }
+
   Future<void> setAutoReconnect(bool v) async {
     autoReconnect = v;
     (await SharedPreferences.getInstance()).setBool(_kAutoReconnect, v);
@@ -374,7 +401,7 @@ class VpnController extends ChangeNotifier {
     stage = VpnStage.connecting;
     notifyListeners();
     try {
-      final cfg = await ProxyLink.parse(s.config).buildConfig();
+      final cfg = await ProxyLink.parse(s.config).buildConfig(iraqAll: iraqAll);
       final ok = await Native.vpnStart(cfg, s.name);
       if (!ok) {
         _userStopped = true;

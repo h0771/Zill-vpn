@@ -7,6 +7,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'ads.dart';
 import 'config_screen.dart';
+import 'disclosure.dart';
 import 'ring.dart';
 import 'settings_screen.dart';
 import 'theme.dart';
@@ -96,12 +97,13 @@ class _HomeScreenState extends State<HomeScreen> {
             builder: (_) => ConfigScreen(vpn: vpn, index: index)),
       );
 
-  void _onPower() {
+  Future<void> _onPower() async {
     if (!vpn.hasServer) {
       _openEditor();
-    } else {
-      vpn.toggle();
+      return;
     }
+    if (!vpn.isConnected && !vpn.isBusy && !await ensureDisclosure(context, vpn)) return;
+    vpn.toggle();
   }
 
   void _openSheet() {
@@ -583,8 +585,9 @@ class ServerSheet extends StatelessWidget {
               if (vpn.servers.length > 1)
                 InkWell(
                   borderRadius: BorderRadius.circular(14),
-                  onTap: () {
-                    Navigator.pop(context);
+                  onTap: () async {
+                    if (!await ensureDisclosure(context, vpn)) return;
+                    if (context.mounted) Navigator.pop(context);
                     vpn.connectFastest();
                   },
                   child: const Padding(

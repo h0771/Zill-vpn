@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سياسة خصوصية ظِل VPN</title>
-<meta name="claude:search" content="سياسة الخصوصية لتطبيق ظِل VPN على أندرويد، بالعربي ومعها نسخة إنجليزية. تشرح أن التطبيق لا يسجّل التصفح ولا يجمع بيانات شخصية، وأن الإعلانات تأتي من Google AdMob. صفحة نصية داكنة بسيطة تصلح كرابط Privacy Policy في Google Play.">
+<meta name="claude:search" content="سياسة الخصوصية لتطبيق ظِل VPN على أندرويد، بالعربي ومعها نسخة إنجليزية. تشرح أن التطبيق لا يسجّل التصفح ولا يجمع بيانات شخصية بنفسه، وأن إعلانات Google AdMob تجمع بيانات حسب سياسة Google. صفحة نصية داكنة بسيطة تصلح كرابط Privacy Policy في Google Play.">
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#ffffff,#070708);--card:light-dark(#f5f3f8,#17161c);--line:light-dark(#e3dfea,#2a2733);--ink:light-dark(#17161c,#f4f1fb);--sub:light-dark(#5d566b,#a79fb8);--acc:light-dark(#7c3aed,#c084fc);--gold:light-dark(#9a7414,#e8c268)}
@@ -49,17 +49,17 @@ footer{color:var(--sub);font-size:14px;margin-top:40px}
 </div>
 
 <h2>شنو يسوي التطبيق</h2>
-<p>ظِل VPN يشفّر اتصال الإنترنت مالتك عبر بروتوكول WireGuard ويوديه لخادم إنت تضيفه. التطبيق ما يشغّل خوادم خاصة بيه، ويتصل بس بالخوادم اللي إنت تضيف إعداداتها.</p>
+<p>ظِل VPN يستعمل خدمة VpnService بأندرويد ونواة sing-box حتى يشفّر اتصال الإنترنت مالتك ويوديه لخادم VPN: إما خوادم ظِل المجانية (قائمتها تنزل من الإنترنت وموقّعة رقمياً) أو خادم إنت تضيفه. مواقع الحكومة والبنوك العراقية تمشي مباشرة بدون VPN حتى تشتغل عادي، وتگدر تخلي كل المواقع العراقية مباشرة من الإعدادات.</p>
 
 <h2>البيانات اللي تبقى على جهازك</h2>
-<p>إعدادات الخوادم (ملفات WireGuard)، واختيارك للخادم، وإعدادات الاتصال التلقائي، كلها تنحفظ داخل التطبيق على موبايلك. ما تنرسل لنا ولا لأي جهة ثانية، وتنمسح إذا حذفت التطبيق.</p>
+<p>إعدادات الخوادم اللي تضيفها (روابط أو ملفات WireGuard)، واختيارك للخادم، وإعدادات الاتصال التلقائي، كلها تنحفظ داخل التطبيق على موبايلك. ما تنرسل لنا ولا لأي جهة ثانية، وتنمسح إذا حذفت التطبيق.</p>
 <p>إحصائيات السرعة وحجم البيانات تنحسب على جهازك من عدّادات النظام، وتنعرض لك بس.</p>
 
 <h2>الاتصال بالخوادم</h2>
 <p>حتى نختار أسرع خادم، التطبيق يرسل طلب ping صغير لعناوين الخوادم اللي إنت ضفتها فقط. كل حركة الإنترنت وقت الاتصال تمر من الخادم اللي اخترته، وصاحب الخادم هو المسؤول عن طريقة تعامله ويا البيانات.</p>
 
 <h2>الإعلانات (Google AdMob)</h2>
-<p>التطبيق يعرض إعلانات من Google AdMob. Google ممكن تجمع معرّف الإعلانات بالجهاز ومعلومات تقنية عامة حتى تعرض الإعلانات وتقيس أداءها. تگدر تصفّر معرّف الإعلانات أو تحذفه من إعدادات أندرويد ← الخصوصية ← الإعلانات. التفاصيل بـ<a href="https://policies.google.com/technologies/ads">سياسة إعلانات Google</a>.</p>
+<p>التطبيق يعرض بانر إعلانات من Google AdMob. مكتبة Google Mobile Ads تجمع وتشارك تلقائياً مع Google: <b>عنوان IP</b> (لتقدير الموقع التقريبي)، <b>معرّفات الجهاز والإعلانات</b>، <b>تفاعلك ويا التطبيق</b>، و<b>بيانات التشخيص والأداء</b>، لأغراض الإعلانات والتحليلات ومنع الاحتيال، وتنرسل مشفّرة (TLS). إحنا ما نستلم هالبيانات ولا نخزنها. تگدر تصفّر معرّف الإعلانات أو تحذفه من إعدادات أندرويد ← الخصوصية ← الإعلانات. التفاصيل بـ<a href="https://policies.google.com/technologies/ads">سياسة إعلانات Google</a>.</p>
 
 <h2>الأذونات</h2>
 <p><strong>VPN:</strong> حتى ينشئ النفق المشفّر. <strong>الإنترنت وحالة الشبكة:</strong> حتى يتصل ويعرف إذا الإنترنت شغّال. <strong>الإشعارات:</strong> حتى يعرض إشعار «متصل» ويا زر قطع الاتصال.</p>
@@ -75,7 +75,7 @@ footer{color:var(--sub);font-size:14px;margin-top:40px}
 
 <section class="en">
   <h2>Privacy Policy — Zill VPN (English summary)</h2>
-  <p>Zill VPN does not log your browsing, connection content or IP address, and does not require an account. WireGuard server configurations, settings and traffic statistics stay on your device only and are never sent to us. The app pings only the servers you add, to pick the fastest one. Ads are served by Google AdMob, which may collect the device advertising ID and basic technical data under <a href="https://policies.google.com/technologies/ads">Google's policies</a>. Permissions: VPN (create the encrypted tunnel), Internet/network state, notifications (connection status). Not directed at children under 13. Last updated: 17 December 2026.</p>
+  <p>Zill VPN does not log your browsing, connection content or IP address, and does not require an account. It uses Android VpnService and the sing-box core to encrypt traffic to either Zill's free servers (a digitally signed list downloaded from the internet) or a server you add. Iraqi government and banking sites go direct (outside the tunnel); you can optionally send all Iraqi sites direct. Your server settings and statistics stay on your device. Ads are served by Google AdMob; the Google Mobile Ads SDK automatically collects and shares with Google your IP address (approximate location), device/advertising identifiers, app interactions and diagnostics, encrypted in transit, for advertising, analytics and fraud prevention, under <a href="https://policies.google.com/technologies/ads">Google's policies</a>. Permissions: VPN (create the encrypted tunnel), Internet/network state, notifications (connection status). Not directed at children under 13. Last updated: 17 December 2026.</p>
 </section>
 
 <footer>ظِل VPN · تمشي بالظل</footer>

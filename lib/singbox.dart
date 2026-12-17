@@ -297,73 +297,119 @@ class ProxyLink {
     });
   }
 
+  /// ملف WireGuard: [Interface] واحد وأي عدد من [Peer].
   static ProxyLink _wireguard(String conf) {
-    String? val(String key) {
-      final m = RegExp('^\\s*$key\\s*=\\s*(.+?)\\s*\$', multiLine: true, caseSensitive: false)
-          .firstMatch(conf);
-      return m?.group(1);
+    final sections = <String, List<Map<String, String>>>{};
+    Map<String, String>? cur;
+    for (final raw in const LineSplitter().convert(conf)) {
+      final line = raw.split('#').first.trim();
+      if (line.isEmpty) continue;
+      final h = RegExp(r'^\[(\w+)\]$').firstMatch(line);
+      if (h != null) {
+        cur = <String, String>{};
+        sections.putIfAbsent(h.group(1)!.toLowerCase(), () => []).add(cur);
+        continue;
+      }
+      final eq = line.indexOf('=');
+      if (eq <= 0 || cur == null) continue;
+      final k = line.substring(0, eq).trim().toLowerCase();
+      final v = line.substring(eq + 1).trim();
+      // مفاتيح تتكرر (Address, AllowedIPs) تنجمع
+      cur[k] = cur.containsKey(k) ? '${cur[k]},$v' : v;
     }
+    final iface = (sections['interface'] ?? const []).isEmpty ? null : sections['interface']!.first;
+    final peersRaw = sections['peer'] ?? const [];
+    _need(iface != null, 'ملف WireGuard ناقص قسم [Interface].');
+    _need(iface!['privatekey'] != null, 'ملف WireGuard ناقص PrivateKey.');
+    _need(iface['address'] != null, 'ملف WireGuard ناقص Address.');
+    _need(peersRaw.isNotEmpty, 'ملف WireGuard ناقص قسم [Peer].');
 
-    final priv = val('PrivateKey');
-    final pub = val('PublicKey');
-    final ep = val('Endpoint');
-    final addr = val('Address');
-    _need(priv != null, 'ملف WireGuard ناقص PrivateKey.');
-    _need(pub != null, 'ملف WireGuard ناقص PublicKey بقسم [Peer].');
-    _need(ep != null, 'ملف WireGuard ناقص Endpoint.');
-    _need(addr != null, 'ملف WireGuard ناقص Address.');
-    String host;
-    int port;
-    if (ep!.startsWith('[')) {
-      final end = ep.indexOf(']');
-      host = ep.substring(1, end);
-      port = int.tryParse(ep.substring(end + 2)) ?? 51820;
-    } else {
-      final c = ep.lastIndexOf(':');
-      host = c > 0 ? ep.substring(0, c) : ep;
-      port = c > 0 ? int.tryParse(ep.substring(c + 1)) ?? 51820 : 51820;
+    List<String> list(String? v) =>
+        (v ?? '').split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+
+    final peers = <Map<String, dynamic>>[];
+    String? firstHost;
+    int firstPort = 51820;
+    for (final p in peersRaw) {
+      _need(p['publickey'] != null, 'ملف WireGuard: أحد أقسام [Peer] ناقص PublicKey.');
+      final ep = p['endpoint'];
+      _need(ep != null, 'ملف WireGuard: أحد أقسام [Peer] ناقص Endpoint.');
+      String host;
+      int port;
+      if (ep!.startsWith('[')) {
+        final end = ep.indexOf(']');
+        host = ep.substring(1, end);
+        port = int.tryParse(ep.length > end + 2 ? ep.substring(end + 2) : '') ?? 51820;
+      } else {
+        final c = ep.lastIndexOf(':');
+        host = c > 0 ? ep.substring(0, c) : ep;
+        port = c > 0 ? int.tryParse(ep.substring(c + 1)) ?? 51820 : 51820;
+      }
+      firstHost ??= host;
+      if (peers.isEmpty) firstPort = port;
+      final allowed = list(p['allowedips']);
+      final ka = int.tryParse(p['persistentkeepalive'] ?? '');
+      peers.add({
+        '_host': host,
+        'port': port,
+        'public_key': p['publickey'],
+        if (p['presharedkey'] != null) 'pre_shared_key': p['presharedkey'],
+        'allowed_ips': allowed.isEmpty ? ['0.0.0.0/0', '::/0'] : allowed,
+        if (ka != null) 'persistent_keepalive_interval': ka,
+      });
     }
-    final mtu = int.tryParse(val('MTU') ?? '');
-    final psk = val('PresharedKey');
-    final ka = int.tryParse(val('PersistentKeepalive') ?? '');
-    return ProxyLink._('WireGuard', host, port, null, {
+    final mtu = int.tryParse(iface['mtu'] ?? '');
+    return ProxyLink._('WireGuard', firstHost!, firstPort, null, {
       'type': 'wireguard',
-      'address': addr!.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList(),
-      'private_key': priv,
+      'address': list(iface['address']),
+      'private_key': iface['privatekey'],
       if (mtu != null) 'mtu': mtu,
-      'peers': [
-        {
-          'public_key': pub,
-          if (psk != null) 'pre_shared_key': psk,
-          'allowed_ips': ['0.0.0.0/0', '::/0'],
-          if (ka != null) 'persistent_keepalive_interval': ka,
-        }
-      ],
+      'peers': peers,
     }, isEndpoint: true);
+  }
+
+  /// مواقع تمشي مباشرة بدون VPN افتراضياً: الحكومة والبنوك والدفع العراقية
+  /// (ترفض IP أجنبي غالباً). القائمة تنعدّل هنا.
+  static const iraqDirectDomains = <String>[
+    'gov.iq', // كل البوابات الحكومية
+    'cbi.iq', // البنك المركزي
+    'qi.iq', // كي كارد
+    'zaincash.iq',
+    'tbi.com.iq', // المصرف العراقي للتجارة
+  ];
+
+  /// قائمة عناوين IP العراقية (Loyalsoldier geoip) لوضع «كل مواقع العراق مباشرة».
+  static const iraqGeoipUrl =
+      'https://raw.githubusercontent.com/Loyalsoldier/geoip/release/srs/iq.srs';
+
+  static Future<String> _resolve(String host) async {
+    if (InternetAddress.tryParse(host) != null) return host;
+    try {
+      final r = await InternetAddress.lookup(host).timeout(const Duration(seconds: 5));
+      final v4 = r.where((a) => a.type == InternetAddressType.IPv4);
+      return (v4.isNotEmpty ? v4.first : r.first).address;
+    } catch (_) {
+      throw FormatException('ما گدرت ألگى عنوان الخادم $host. تأكد من الإنترنت.');
+    }
   }
 
   // ------------------------------------------------------------------ الإعداد
 
   /// يبني إعداد sing-box كامل. يحلّ اسم الخادم لـIP قبل التشغيل حتى ما نحتاج DNS محلي.
-  Future<String> buildConfig() async {
-    var addr = host;
-    if (InternetAddress.tryParse(host) == null) {
-      try {
-        final r = await InternetAddress.lookup(host).timeout(const Duration(seconds: 5));
-        final v4 = r.where((a) => a.type == InternetAddressType.IPv4);
-        addr = (v4.isNotEmpty ? v4.first : r.first).address;
-      } catch (_) {
-        throw FormatException('ما گدرت ألگى عنوان الخادم $host. تأكد من الإنترنت.');
-      }
-    }
+  /// [iraqAll]: كل المواقع والعناوين العراقية مباشرة (مو بس الحكومة والبنوك).
+  /// اسم الخادم ينحل من جديد عند كل اتصال (ما ينثبت للأبد).
+  Future<String> buildConfig({bool iraqAll = false}) async {
     final proxy = Map<String, dynamic>.from(_json)..['tag'] = 'proxy';
     if (isEndpoint) {
-      final peers = (proxy['peers'] as List).map((p) => Map<String, dynamic>.from(p as Map)).toList();
-      peers[0]['address'] = addr;
-      peers[0]['port'] = port;
+      final peers = <Map<String, dynamic>>[];
+      for (final p in (proxy['peers'] as List)) {
+        final m = Map<String, dynamic>.from(p as Map);
+        m['address'] = await _resolve(m.remove('_host') as String);
+        peers.add(m);
+      }
       proxy['peers'] = peers;
     } else {
-      proxy['server'] = addr;
+      proxy['server'] = await _resolve(host);
       proxy['server_port'] = port;
     }
     final cfg = <String, dynamic>{
@@ -396,7 +442,20 @@ class ProxyLink {
           {'action': 'sniff'},
           {'protocol': 'dns', 'action': 'hijack-dns'},
           {'ip_is_private': true, 'outbound': 'direct'},
+          {'domain_suffix': iraqDirectDomains, 'outbound': 'direct'},
+          if (iraqAll) {'domain_suffix': ['iq'], 'outbound': 'direct'},
+          if (iraqAll) {'rule_set': ['geoip-iq'], 'outbound': 'direct'},
         ],
+        if (iraqAll)
+          'rule_set': [
+            {
+              'type': 'remote',
+              'tag': 'geoip-iq',
+              'format': 'binary',
+              'url': iraqGeoipUrl,
+              'download_detour': 'direct',
+            }
+          ],
         'final': 'proxy',
         'auto_detect_interface': true,
       },

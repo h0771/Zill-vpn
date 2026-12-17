@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:pinenacl/ed25519.dart';
 
 import 'singbox.dart';
 
@@ -9,6 +12,10 @@ import 'singbox.dart';
 const String kServersUrl =
     'https://raw.githubusercontent.com/h0771/Zill-vpn/main/servers.json';
 
+/// المفتاح العام لتوقيع servers.json (Ed25519). المفتاح الخاص عند المالك بس، خارج المستودع.
+/// أي قائمة مو موقّعة بيه تنرفض، حتى لو أحد سيطر على مكان التوزيع.
+const String kServersPublicKey = 'JtgPZLhO/srRo9rapzeQTazvgI6Z39D3awC4bzOnG5E=';
+
 class RemoteServer {
   final String name;
   final String flag;
@@ -17,8 +24,27 @@ class RemoteServer {
 }
 
 class RemoteServers {
-  /// يجلب القائمة ويحللها. يرمي خطأ إذا فشل الاتصال.
+  /// يجلب القائمة وتوقيعها (url + ".sig")، ويتحقق قبل ما يقبلها.
   static Future<List<RemoteServer>> fetch([String url = kServersUrl]) async {
+    final body = await _get(url);
+    final sig = (await _get('$url.sig')).trim();
+    if (!verify(Uint8List.fromList(utf8.encode(body)), sig)) {
+      throw const FormatException('توقيع قائمة الخوادم غلط');
+    }
+    return parse(body);
+  }
+
+  static bool verify(Uint8List body, String sigB64) {
+    try {
+      final vk = VerifyKey(Uint8List.fromList(base64.decode(kServersPublicKey)));
+      return vk.verify(
+          signature: Signature(Uint8List.fromList(base64.decode(sigB64))), message: body);
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static Future<String> _get(String url) async {
     final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
     try {
       final req = await client.getUrl(Uri.parse(url));
@@ -27,8 +53,9 @@ class RemoteServers {
       if (res.statusCode != 200) {
         throw HttpException('HTTP ${res.statusCode}');
       }
-      final body = await res.transform(utf8.decoder).join();
-      return parse(body);
+      // نقرا البايتات كما هي (التوقيع على البايتات بالضبط)
+      final bytes = await res.fold<List<int>>(<int>[], (a, b) => a..addAll(b));
+      return utf8.decode(bytes);
     } finally {
       client.close(force: true);
     }

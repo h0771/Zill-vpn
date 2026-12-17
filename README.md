@@ -3,8 +3,9 @@
 تطبيق VPN لأندرويد بواجهة عربية، مبني بـFlutter.
 An Arabic-first Android VPN app built with Flutter.
 
-> **الحالة:** النسخة الحالية تتصل عبر WireGuard. النقل إلى نواة **sing-box** (VLESS Reality، Hysteria2، Trojan، Shadowsocks، WireGuard) قيد العمل.
-> **Status:** the current build connects over WireGuard; migration to the **sing-box** core is in progress.
+> **النواة:** sing-box v1.14.9 (libbox مصغّر). يدعم VLESS (Reality) و VMess و Trojan و Shadowsocks و Hysteria2 و TUIC و WireGuard.
+> **Core:** sing-box v1.14.9 (slim libbox). Supports VLESS/Reality, VMess, Trojan, Shadowsocks, Hysteria2, TUIC and WireGuard.
+> **الحالة:** تجريبي. النفق مجرّب على المحاكي؛ الاختبار على خادم حقيقي وشبكات العراق بعده.
 
 ## الميزات · Features
 - واجهة عربية داكنة بزر اتصال واحد وحلقة متحركة.
@@ -23,6 +24,14 @@ flutter build apk --release --split-per-abi
 - التوقيع: شغّل `tools/make_key.ps1` (يسوي `android/key.properties`)، أو بـGitHub Actions ضيف `KEYSTORE_BASE64` و`KEYSTORE_PASSWORD` كـSecrets.
 - مكتبة sing-box (`libbox.aar`) تنبني تلقائياً بـworkflow **libbox** وتنزل كـRelease.
 - معرّفات AdMob بالمستودع تجريبية من Google؛ بدّلها بمعرّفاتك قبل النشر.
+
+## خوادم ظِل المجانية · Free servers
+- التطبيق يسحب `servers.json` (JSON أو رابط اشتراك 3x-ui) ويتحقق من توقيعه `servers.json.sig` (Ed25519) قبل ما يقبله.
+- بعد تعديل القائمة: `dart run tools/sign_servers.dart sign <ملف_المفتاح_الخاص>`. المفتاح الخاص **ما ينرفع للمستودع أبداً**.
+
+## التوجيه · Routing
+- مواقع الحكومة والبنوك العراقية مباشرة دائماً (`ProxyLink.iraqDirectDomains`).
+- خيار بالإعدادات: كل مواقع العراق مباشرة (`.iq` + geoip-iq من Loyalsoldier).
 
 ## الخصوصية · Privacy
 [docs/privacy.html](docs/privacy.html)

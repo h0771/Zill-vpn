@@ -1,5 +1,5 @@
 name: zill_vpn
-description: ظِل VPN — تطبيق VPN مبني على WireGuard
+description: ظِل VPN — تطبيق VPN عربي مجاني لأندرويد على نواة sing-box (GPLv3)
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -14,6 +14,7 @@ dependencies:
   google_mobile_ads: ^9.3.0
   shared_preferences: ^2.3.2
   google_fonts: ^6.3.3
+  pinenacl: ^0.6.0
 
 dev_dependencies:
   flutter_test:

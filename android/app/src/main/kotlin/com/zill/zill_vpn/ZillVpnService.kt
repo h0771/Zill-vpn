@@ -42,6 +42,9 @@ import io.nekohasekai.libbox.SystemProxyStatus
 import io.nekohasekai.libbox.TunOptions
 import io.nekohasekai.libbox.WIFIState
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.Executors
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InterfaceAddress
@@ -107,18 +110,23 @@ class ZillVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     private var commandServer: CommandServer? = null
     private var fileDescriptor: ParcelFileDescriptor? = null
     private var serverName = ""
-    private var worker: Thread? = null
+    /** كل أوامر الاتصال والقطع تمشي بالترتيب على thread واحد. */
+    private val lifecycle = Executors.newSingleThreadExecutor { Thread(it, "zill-lifecycle") }
+    /** مراقبة الشبكة على thread منفصل حتى ما نجمّد الواجهة. */
+    private val netExec = Executors.newSingleThreadExecutor { Thread(it, "zill-net") }
+    /** رقم الجلسة: أي نتيجة من جلسة قديمة تنهمل. */
+    @Volatile private var generation = 0
 
     private val connectivity by lazy { getSystemService(ConnectivityManager::class.java) }
     private var defaultNetwork: Network? = null
     private var ifaceListener: InterfaceUpdateListener? = null
     private val netCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onAvailable(network: Network) { defaultNetwork = network; pushDefault() }
+        override fun onAvailable(network: Network) { defaultNetwork = network; netExec.execute { pushDefault() } }
         override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-            if (network == defaultNetwork) pushDefault()
+            if (network == defaultNetwork) netExec.execute { pushDefault() }
         }
         override fun onLost(network: Network) {
-            if (network == defaultNetwork) { defaultNetwork = null; pushDefault() }
+            if (network == defaultNetwork) { defaultNetwork = null; netExec.execute { pushDefault() } }
         }
     }
     private var netCallbackRegistered = false
@@ -147,6 +155,9 @@ class ZillVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     override fun onRevoke() = stopVpn("أوقف النظام الـVPN (تطبيق VPN ثاني اشتغل؟)")
 
     override fun onDestroy() {
+        generation++
+        lifecycle.shutdown()
+        netExec.shutdown()
         closeAll()
         super.onDestroy()
     }
@@ -158,9 +169,11 @@ class ZillVpnService : VpnService(), PlatformInterface, CommandServerHandler {
     }
 
     private fun startVpn(config: String) {
-        if (state == "connecting" || state == "connected") closeAll()
+        val gen = ++generation
         setState("connecting")
-        worker = Thread {
+        lifecycle.execute {
+            closeAll() // أي جلسة سابقة تنغلق قبل الجديدة
+            if (gen != generation) return@execute
             try {
                 setup(applicationContext)
                 Libbox.checkConfig(config)
@@ -169,28 +182,62 @@ class ZillVpnService : VpnService(), PlatformInterface, CommandServerHandler {
                 commandServer = server
                 server.start()
                 server.startOrReloadService(config, OverrideOptions())
+                if (gen != generation) return@execute
+                // النفق انفتح؛ هسه نتأكد إن الإنترنت يعبر فعلاً قبل ما نگول «متصل»
+                setState("verifying")
+                if (!internetWorks()) {
+                    if (gen == generation) main.post { stopVpn("الخادم ما يرد. جرّب خادم ثاني أو تأكد من الرابط.") }
+                    return@execute
+                }
+                if (gen != generation) return@execute
                 connectedSince = System.currentTimeMillis()
                 setState("connected")
                 nm().notify(NOTIF_ID, notification(null, connectedSince))
             } catch (e: Throwable) {
                 Log.e(TAG, "start failed", e)
-                main.post { stopVpn(friendly(e)) }
+                if (gen == generation) main.post { stopVpn(friendly(e)) }
             }
-        }.apply { name = "zill-start"; start() }
+        }
+    }
+
+    /** طلب صغير (204) عبر النفق نفسه. التطبيق مو مستثنى من الـVPN، فطلبه يعبر من النفق. */
+    private fun internetWorks(): Boolean {
+        val probes = listOf(
+            "http://cp.cloudflare.com/generate_204",
+            "http://connectivitycheck.gstatic.com/generate_204",
+        )
+        repeat(3) { attempt ->
+            for (u in probes) {
+                try {
+                    val c = URL(u).openConnection() as HttpURLConnection
+                    c.connectTimeout = 5000
+                    c.readTimeout = 5000
+                    c.instanceFollowRedirects = false
+                    c.useCaches = false
+                    val code = c.responseCode
+                    c.disconnect()
+                    if (code == 204 || code == 200) return true
+                } catch (_: Exception) {}
+            }
+            if (attempt < 2) Thread.sleep(700)
+        }
+        return false
     }
 
     private fun stopVpn(err: String?) {
+        val gen = ++generation
         setState("stopping", err)
-        Thread {
+        lifecycle.execute {
             closeAll()
             connectedSince = 0L
             main.post {
+                if (gen != generation) return@post // انطلب اتصال جديد بعد القطع
                 setState("stopped", err)
                 if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE)
                 else @Suppress("DEPRECATION") stopForeground(true)
                 stopSelf()
             }
-        }.apply { name = "zill-stop"; start() }
+        }
     }
 
     @Synchronized

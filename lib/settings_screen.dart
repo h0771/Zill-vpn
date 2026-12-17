@@ -53,6 +53,17 @@ class SettingsScreen extends StatelessWidget {
                 value: vpn.autoReconnect,
                 onChanged: vpn.setAutoReconnect,
               ),
+              const Divider(height: 1, color: Zc.line),
+              SwitchListTile(
+                activeThumbColor: Zc.accent,
+                secondary: const Icon(Icons.flag_rounded, color: Zc.gold),
+                title: const Text('كل مواقع العراق بدون VPN'),
+                subtitle: const Text(
+                    'الحكومة والبنوك ودفع كي وزين كاش دائماً مباشرة. شغّل هذا حتى كل المواقع العراقية تمشي مباشرة (أسرع، بس شركة الإنترنت تشوفها).',
+                    style: TextStyle(color: Zc.sub, fontSize: 12)),
+                value: vpn.iraqAll,
+                onChanged: vpn.setIraqAll,
+              ),
             ]),
             _card([
               ListTile(
