@@ -30,3 +30,12 @@ Write-Host "`n[تم] المفتاح: $ks" -ForegroundColor Green
 Write-Host "[تم] الإعدادات: $props" -ForegroundColor Green
 Write-Host "هسه: flutter build apk --release والـAPK يطلع موقّع بمفتاحك." -ForegroundColor Cyan
 Write-Host "لا ترفع key.properties ولا الـjks لأي مكان عام." -ForegroundColor Yellow
+
+# رفع المفتاح لـGitHub Secrets حتى الـCI يوقّع الإصدارات (مشفّر عند GitHub، ما يبين لأحد)
+if (Get-Command gh -ErrorAction SilentlyContinue) {
+  $b64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($ks))
+  $b64 | gh secret set KEYSTORE_BASE64 -R h0771/Zill-vpn
+  $pw  | gh secret set KEYSTORE_PASSWORD -R h0771/Zill-vpn
+  if ($LASTEXITCODE -eq 0) { Write-Host "[تم] انرفع لـGitHub Secrets" -ForegroundColor Green }
+}
+Write-Host "`n⚠️ هسه انسخ $ks لفلاشة أو Google Drive، واحفظ كلمة السر. إذا ضاعوا ما تگدر تحدّث التطبيق." -ForegroundColor Yellow
