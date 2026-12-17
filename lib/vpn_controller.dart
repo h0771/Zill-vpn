@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'native.dart';
+import 'remote_servers.dart';
 import 'singbox.dart';
 
 /// حالة الاتصال.
@@ -14,7 +15,10 @@ class Server {
   final String name;
   final String flag;
   final String config;
-  const Server({required this.name, required this.flag, required this.config});
+  /// خادم ظِل المجاني (يجي من الإنترنت، ما ينعدّل ولا ينحذف).
+  final bool builtin;
+  const Server(
+      {required this.name, required this.flag, required this.config, this.builtin = false});
 
   Map<String, dynamic> toJson() => {'n': name, 'f': flag, 'c': config};
   factory Server.fromJson(Map<String, dynamic> j) => Server(
@@ -28,6 +32,9 @@ class Server {
 class VpnController extends ChangeNotifier {
   static const _kServers = 'servers_v1';
   static const _kSelected = 'selected_v1';
+  static const _kSelectedCfg = 'selected_cfg_v1';
+  static const _kRemote = 'remote_v1';
+  bool loadingServers = false;
 
 
   static const _kAutoConnect = 'auto_connect';
@@ -64,17 +71,24 @@ class VpnController extends ChangeNotifier {
 
   Future<void> init() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_kServers);
-    if (raw != null) {
+    List<Server> load(String key, {bool builtin = false}) {
+      final raw = prefs.getString(key);
+      if (raw == null) return [];
       try {
-        servers = (jsonDecode(raw) as List)
-            .map((e) => Server.fromJson(Map<String, dynamic>.from(e as Map)))
-            .toList();
+        return (jsonDecode(raw) as List).map((e) {
+          final sv = Server.fromJson(Map<String, dynamic>.from(e as Map));
+          return Server(name: sv.name, flag: sv.flag, config: sv.config, builtin: builtin);
+        }).toList();
       } catch (_) {
-        servers = [];
+        return [];
       }
     }
-    selected = prefs.getInt(_kSelected) ?? 0;
+
+    servers = [...load(_kRemote, builtin: true), ...load(_kServers)];
+    final selCfg = prefs.getString(_kSelectedCfg);
+    final hadChoice = selCfg != null;
+    final i = selCfg == null ? -1 : servers.indexWhere((x) => x.config == selCfg);
+    selected = i >= 0 ? i : (prefs.getInt(_kSelected) ?? 0);
     autoConnect = prefs.getBool(_kAutoConnect) ?? false;
     autoReconnect = prefs.getBool(_kAutoReconnect) ?? true;
     Native.listen(_onNative);
@@ -82,10 +96,64 @@ class VpnController extends ChangeNotifier {
     final since = (st['since'] as num?)?.toInt() ?? 0;
     if (since > 0) connectedAt = DateTime.fromMillisecondsSinceEpoch(since);
     _onNative('${st['state'] ?? 'stopped'}', null);
-    unawaited(pingAll());
+    notifyListeners();
+    unawaited(_startup(hadChoice));
+  }
+
+  Future<void> _startup(bool hadChoice) async {
+    await refreshServers();
+    await pingAll();
+    // أول مرة: نختار أسرع خادم تلقائياً
+    if (!hadChoice) {
+      final best = _fastest();
+      if (best != null && best != selected) {
+        selected = best;
+        await _persist();
+        notifyListeners();
+      }
+    }
     if (autoConnect && hasServer && !isConnected && !isBusy) {
       unawaited(connect());
     }
+  }
+
+  /// يحدّث خوادم ظِل المجانية من الإنترنت (ويحتفظ بالقديمة إذا فشل).
+  Future<void> refreshServers() async {
+    if (loadingServers) return;
+    loadingServers = true;
+    notifyListeners();
+    try {
+      final remote = await RemoteServers.fetch();
+      if (remote.isNotEmpty) {
+        final cur = current?.config;
+        final mine = servers.where((x) => !x.builtin).toList();
+        servers = [
+          ...remote.map((r) => Server(name: r.name, flag: r.flag, config: r.link, builtin: true)),
+          ...mine,
+        ];
+        final i = cur == null ? -1 : servers.indexWhere((x) => x.config == cur);
+        selected = i >= 0 ? i : 0;
+        pings.clear();
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(_kRemote,
+            jsonEncode(servers.where((x) => x.builtin).map((x) => x.toJson()).toList()));
+        await _persist();
+      }
+    } catch (_) {
+      // بدون إنترنت: نبقى على القائمة المحفوظة
+    } finally {
+      loadingServers = false;
+      notifyListeners();
+    }
+  }
+
+  int? _fastest() {
+    int? best;
+    for (final e in pings.entries) {
+      final v = e.value;
+      if (v != null && (best == null || v < pings[best]!)) best = e.key;
+    }
+    return best;
   }
 
   void _onNative(String state, String? err) {
@@ -235,9 +303,11 @@ class VpnController extends ChangeNotifier {
 
   Future<void> _persist() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        _kServers, jsonEncode(servers.map((s) => s.toJson()).toList()));
+    await prefs.setString(_kServers,
+        jsonEncode(servers.where((s) => !s.builtin).map((s) => s.toJson()).toList()));
     await prefs.setInt(_kSelected, selected);
+    final c = current?.config;
+    if (c != null) await prefs.setString(_kSelectedCfg, c);
   }
 
   /// يضيف خادم جديد (index = null) أو يعدّل خادم موجود.

@@ -562,7 +562,7 @@ class ServerSheet extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 16, fontWeight: FontWeight.w600)),
                     ),
-                    if (vpn.pinging)
+                    if (vpn.pinging || vpn.loadingServers)
                       const SizedBox(
                           width: 18,
                           height: 18,
@@ -572,7 +572,10 @@ class ServerSheet extends StatelessWidget {
                         tooltip: 'إعادة القياس',
                         icon: const Icon(Icons.refresh_rounded,
                             color: Zc.sub, size: 20),
-                        onPressed: vpn.pingAll,
+                        onPressed: () async {
+                          await vpn.refreshServers();
+                          await vpn.pingAll();
+                        },
                       ),
                   ],
                 ),
@@ -618,7 +621,7 @@ class ServerSheet extends StatelessWidget {
                               const Duration(milliseconds: 180));
                           if (context.mounted) Navigator.pop(context);
                         },
-                        onEdit: () => onEdit(i),
+                        onEdit: vpn.servers[i].builtin ? null : () => onEdit(i),
                       ),
                     InkWell(
                       borderRadius: BorderRadius.circular(14),
@@ -657,13 +660,13 @@ class _ServerRow extends StatelessWidget {
   final int? ping;
   final bool selected;
   final VoidCallback onTap;
-  final VoidCallback onEdit;
+  final VoidCallback? onEdit;
   const _ServerRow({
     required this.server,
     required this.ping,
     required this.selected,
     required this.onTap,
-    required this.onEdit,
+    this.onEdit,
   });
 
   @override
@@ -709,11 +712,17 @@ class _ServerRow extends StatelessWidget {
                 ),
               ),
               _Bars(VpnController.bars(ping)),
-              IconButton(
-                tooltip: 'تعديل',
-                icon: const Icon(Icons.edit_outlined, size: 18, color: Zc.sub),
-                onPressed: onEdit,
-              ),
+              if (onEdit != null)
+                IconButton(
+                  tooltip: 'تعديل',
+                  icon: const Icon(Icons.edit_outlined, size: 18, color: Zc.sub),
+                  onPressed: onEdit,
+                )
+              else
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: Icon(Icons.verified_rounded, size: 18, color: Zc.gold),
+                ),
             ],
           ),
         ),
