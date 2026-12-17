@@ -1,0 +1,47 @@
+name: apk
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - run: flutter pub get
+      - run: dart run flutter_launcher_icons
+
+      # توقيع اختياري: ضيف KEYSTORE_BASE64 وKEYSTORE_PASSWORD بـSecrets
+      - name: Signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/zill-release.jks"
+            printf "storePassword=%s\nkeyPassword=%s\nkeyAlias=zill\nstoreFile=%s\n" \
+              "$KEYSTORE_PASSWORD" "$KEYSTORE_PASSWORD" "$RUNNER_TEMP/zill-release.jks" > android/key.properties
+            echo "release signing enabled"
+          else
+            echo "no keystore secret: debug signing"
+          fi
+
+      - run: flutter build apk --release --split-per-abi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zill-vpn-apk
+          path: build/app/outputs/flutter-apk/*-release.apk
