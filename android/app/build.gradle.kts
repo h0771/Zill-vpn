@@ -68,6 +68,13 @@ flutter {
     source = "../.."
 }
 
+android {
+    // يضغط libbox.so داخل الـAPK (حجم التنزيل ينزل للنص تقريباً)
+    packaging {
+        jniLibs { useLegacyPackaging = true }
+    }
+}
+
 dependencies {
     // نواة sing-box (GPLv3): تنبني بـworkflow libbox وتنحط بـandroid/app/libs/
     implementation(files("libs/libbox.aar"))

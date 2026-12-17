@@ -49,8 +49,12 @@ jobs:
           GM=$(grep -oP 'github.com/sagernet/gomobile v\K\S+' go.mod)
           go install "github.com/sagernet/gomobile/cmd/gomobile@v$GM"
           go install "github.com/sagernet/gomobile/cmd/gobind@v$GM"
-          go run ./cmd/internal/build_libbox -target android
-          AAR=$(find . -maxdepth 2 -name 'libbox*.aar' | head -1)
+          # نسخة مصغّرة: بس البروتوكولات اللي يستعملها ظِل
+          TAGS="with_gvisor,with_quic,with_wireguard,with_utls,with_low_memory,badlinkname,tfogo_checklinkname0"
+          LDF="-X github.com/sagernet/sing-box/constant.Version=${{ steps.v.outputs.tag }} -X runtime.godebugDefault=multipathtcp=0,tlssha1=1 -checklinkname=0 -s -w -buildid="
+          gomobile bind -o libbox.aar -target android/arm64,android/arm,android/amd64 -androidapi 24 \
+            -javapkg=io.nekohasekai -libname=box -trimpath -buildvcs=false -ldflags "$LDF" -tags "$TAGS" ./experimental/libbox
+          AAR=libbox.aar
           cp "$AAR" "$GITHUB_WORKSPACE/libbox.aar"
           ls -la "$GITHUB_WORKSPACE/libbox.aar"
 
